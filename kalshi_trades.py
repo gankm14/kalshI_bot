@@ -411,6 +411,37 @@ def cmd_stats(db_path: str) -> None:
     store.close()
 
 
+def cmd_freshness(db_path: str, max_age_hours: float) -> None:
+    """Print data freshness stats; exit 1 if latest trade is older than max_age_hours."""
+    import sys
+    store = TradeStore(db_path)
+    total = store.row_count()
+    if total == 0:
+        print("STALE: trades table is empty")
+        store.close()
+        sys.exit(1)
+
+    row = store.con.execute("""
+        SELECT
+            max(created_time)                                          AS latest,
+            extract('epoch' FROM (now() - max(created_time))) / 3600  AS hours_ago,
+            count(*) FILTER (WHERE created_time > now() - INTERVAL 24 HOUR) AS last_24h
+        FROM trades
+    """).fetchone()
+    latest, hours_ago, last_24h = row
+
+    status = "OK" if hours_ago <= max_age_hours else "STALE"
+    print(f"Status:          {status}")
+    print(f"Latest trade:    {latest} UTC")
+    print(f"Hours since:     {hours_ago:.1f}h  (threshold: {max_age_hours}h)")
+    print(f"Total rows:      {total:,}")
+    print(f"Trades (last 24h): {last_24h:,}")
+    store.close()
+
+    if hours_ago > max_age_hours:
+        sys.exit(1)
+
+
 async def cmd_test() -> None:
     rate_limiter = TokenBucket(rate=TARGET_RPS, capacity=TARGET_RPS * 2)
     async with aiohttp.ClientSession() as session:
@@ -448,6 +479,10 @@ def main() -> None:
     sub.add_parser("stats", help="Print DB stats")
     sub.add_parser("test",  help="Smoke-test the API")
 
+    pf = sub.add_parser("freshness", help="Print data freshness; exit 1 if stale")
+    pf.add_argument("--max-age-hours", type=float, default=2.0,
+                    help="Hours before data is considered stale (default: 2)")
+
     args = p.parse_args()
     if args.cmd == "backfill":
         asyncio.run(run_backfill(args.db, args.days))
@@ -457,6 +492,8 @@ def main() -> None:
         cmd_stats(args.db)
     elif args.cmd == "test":
         asyncio.run(cmd_test())
+    elif args.cmd == "freshness":
+        cmd_freshness(args.db, args.max_age_hours)
 
 
 if __name__ == "__main__":
