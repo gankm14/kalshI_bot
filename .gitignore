@@ -1,0 +1,32 @@
+# Database
+data/
+*.duckdb
+
+# Credentials — never commit real keys
+config.py
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# Env / secrets
+.env
+.env.*
+
+# Logs and outputs
+*.log
+*.csv
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# R
+.Rhistory
