@@ -31,12 +31,12 @@ def main() -> None:
                     help="yes_price_cents trigger (default 95)")
     ap.add_argument("--contracts",  type=float, default=100.0,
                     help="Contracts per trade (default 100)")
-    ap.add_argument("--start",      default="2026-03-18",
+    ap.add_argument("--start",      default="2024-01-01",
                     help="Backtest start date YYYY-MM-DD")
     ap.add_argument("--end",        default="2026-05-28",
                     help="Backtest end date YYYY-MM-DD")
-    ap.add_argument("--train-end",  default="2026-04-28",
-                    help="Train/test split date (default 2026-04-28)")
+    ap.add_argument("--train-end",  default="2026-04-15",
+                    help="Train/test split date (default 2026-04-15)")
     args = ap.parse_args()
 
     logging.basicConfig(

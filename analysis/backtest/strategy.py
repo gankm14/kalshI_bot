@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import date
 from typing import TYPE_CHECKING, Optional
 
 import pandas as pd
@@ -25,6 +26,8 @@ class Strategy(ABC):
     """
 
     con: "duckdb.DuckDBPyConnection | None" = None
+    start_date: "Optional[date]" = None
+    end_date: "Optional[date]" = None
 
     # Subclasses set this to False to skip loading per-ticker trade streams
     # (avoids O(positions) table scans when the strategy only needs settlement data).

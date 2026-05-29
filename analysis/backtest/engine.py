@@ -75,6 +75,8 @@ class Backtester:
         train_end_date: Optional[date] = None,
     ) -> BacktestResult:
         strategy.con = self.con
+        strategy.start_date = start_date
+        strategy.end_date = end_date
 
         log.info("Loading trades (%s → %s) …", start_date, end_date)
         trades_df = self._load_trades(strategy, start_date, end_date)
@@ -109,7 +111,8 @@ class Backtester:
                 entry_price_cents=sig.signal_price_cents,
                 contracts=sig.contracts,
                 category=_categorize(
-                    settlements.get(sig.ticker, {}).get("series_ticker", "")
+                    settlements.get(sig.ticker, {}).get("series_ticker")
+                    or sig.metadata.get("series_ticker", "")
                 ),
                 metadata=sig.metadata,
             )

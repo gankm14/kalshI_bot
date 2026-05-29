@@ -178,14 +178,18 @@ class BacktestResult:
             A(f"_Train/test split: train ≤ {self.train_end_date} | test > {self.train_end_date}_")
         A("")
 
-        # ── Data coverage warning ──────────────────────────────────────────────
-        A("## ⚠️  Data Coverage Note")
+        # ── Data coverage note ─────────────────────────────────────────────────
+        A("## Data Coverage")
         A("")
-        A(f"The markets metadata table covers ~50,552 recently settled markets pulled on {now[:10]}. "
-          f"Only **{self.n_signals}** of those had a trade in the trades DB where yes_price ≥ 95¢; "
-          f"**{self.n_unsettled}** signals were excluded because settlement data was missing. "
-          f"This is a small sample — run `scripts/pull_markets.py --settled-pages 500` to backfill "
-          f"more historical settled market metadata and expand the universe.")
+        if self.n_signals >= 10_000:
+            A(f"Settlement inferred from price convergence in the trades table "
+              f"(final yes_price ≤ 2¢ → NO, ≥ 98¢ → YES, with ≥ 1h inactivity). "
+              f"**{self.n_signals:,}** tickers matched; **{self.n_unsettled}** had no exit.")
+        else:
+            A(f"Settlement sourced from the markets metadata table "
+              f"({now[:10]}). **{self.n_signals}** signals generated; "
+              f"**{self.n_unsettled}** excluded due to missing settlement data. "
+              f"For a larger sample, run `scripts/pull_markets.py --settled-pages 500`.")
         A("")
 
         # ── Summary table ──────────────────────────────────────────────────────
