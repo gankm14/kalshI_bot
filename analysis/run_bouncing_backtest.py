@@ -42,28 +42,62 @@ START_DATE   = date(2024, 1, 1)   # effective start = 2026-03-18 (DB start)
 END_DATE     = date(2026, 5, 28)
 TRAIN_END    = date(2026, 4, 15)
 
-# ── Category classifier (mirrors engine.py) ────────────────────────────────────
+# ── Category classifier (kept identical to engine.py) ─────────────────────────
+# Rules are checked in order; first match wins.
+# KXMVENBASING (NBA) must appear before KXMVE (Esports).
 _CAT_RULES: list[tuple[str, list[str]]] = [
-    ("Crypto – BTC",   ["KXBTC"]),
-    ("Crypto – ETH",   ["KXETH"]),
-    ("Crypto – SOL",   ["KXSOL"]),
-    ("Crypto – Other", ["KXXRP", "KXDOGE", "KXBNB", "KXAVAX", "KXLINK"]),
-    ("NBA",            ["KXNBA", "KXMVENBASING"]),
-    ("MLB",            ["KXMLB"]),
-    ("NHL",            ["KXNHL"]),
-    ("NFL",            ["KXNFL"]),
-    ("UFC/MMA",        ["KXUFC", "KXMMA"]),
-    ("Tennis",         ["KXATP", "KXWTA", "KXITF"]),
-    ("Esports",        ["KXMVE"]),
-    ("Cricket/IPL",    ["KXIPL"]),
-    ("Soccer",         ["KXMLS", "KXLALIGA", "KXEPL"]),
-    ("College Sports", ["KXNCAA", "KXCFB", "KXCBB", "KXMARMAD"]),
-    ("FX / Macro",     ["KXEURUSD", "KXUSDJPY", "KXGBP", "KXFED", "KXCPI", "KXWTI", "KXNATGAS"]),
-    ("Index",          ["NASDAQ100I", "INXI", "KXSPX"]),
-    ("PGA / Golf",     ["KXPGA"]),
-    ("Politics",       ["KXPRES", "KXSENATE", "KXELEC", "KXTRUMP"]),
-    ("Weather",        ["KXTEMP", "KXHURR"]),
-    ("Entertainment",  ["KXSPOTIFY", "KXOSCARS"]),
+    # Crypto
+    ("Crypto – BTC",      ["KXBTC"]),
+    ("Crypto – ETH",      ["KXETH"]),
+    ("Crypto – SOL",      ["KXSOL"]),
+    ("Crypto – Other",    ["KXXRP", "KXDOGE", "KXBNB", "KXAVAX", "KXLINK", "KXHYPE",
+                           "KXADA", "KXOP", "KXDOT"]),
+    # Basketball — KXMVENBASING before KXMVE (Esports)
+    ("NBA",               ["KXNBA", "KXMVENBASING"]),
+    ("WNBA",              ["KXWNBA"]),
+    ("Basketball – Intl", ["KXEUROLEAGUE", "KXCBA", "KXJBLEAGUE", "KXKBL", "KXACB"]),
+    # Baseball
+    ("MLB",               ["KXMLB"]),
+    ("Baseball – Intl",   ["KXNPB", "KXKBO"]),
+    # Other N. American team sports
+    ("NHL",               ["KXNHL"]),
+    ("NFL",               ["KXNFL"]),
+    ("College Sports",    ["KXNCAA", "KXCFB", "KXCBB", "KXMARMAD"]),
+    # Combat / Racing
+    ("UFC/MMA",           ["KXUFC", "KXMMA"]),
+    ("Boxing",            ["KXBOXING"]),
+    ("NASCAR",            ["KXNASCAR"]),
+    # Racket sports
+    ("Tennis",            ["KXATP", "KXWTA", "KXITF"]),
+    # Esports — KXMVE* after KXMVENBASING check above
+    ("Esports",           ["KXMVE", "KXCS2", "KXLOL", "KXCOD", "KXFIFA", "KXVALORANT"]),
+    # Cricket
+    ("Cricket",           ["KXIPL", "KXBBL", "KXT20", "KXPSL"]),
+    # Soccer — all leagues
+    ("Soccer",            ["KXMLS", "KXLALIGA", "KXEPL", "KXLIGAMX", "KXUCL", "KXUEL",
+                           "KXSERIEA", "KXBUNDESLIGA", "KXLIGUE1", "KXCONMEBOL",
+                           "KXJLEAGUE", "KXALEAGUE", "KXKLEAGUE", "KXINTLFRIENDLY",
+                           "KXLIGAPORTUGAL", "KXSUPERLIG", "KXARGPREMDIV", "KXBRASILEIR",
+                           "KXSAUDIPL", "KXEGYPL", "KXDIMAY", "KXCHNSL", "KXURYPDG",
+                           "KXECULPG", "KXAPFDDH", "KXUEFACL", "KXUEFAEL", "KXCONCA",
+                           "KXEFLCHAMPIO", "KXNWSL", "KXFACUP", "KXUSL", "KXPERLIGA1",
+                           "KXUFL"]),
+    # Golf
+    ("PGA / Golf",        ["KXPGA"]),
+    # Financial markets
+    ("FX / Macro",        ["KXEURUSD", "KXUSDJPY", "KXGBP", "KXFED", "KXCPI",
+                           "KXWTI", "KXNATGAS", "KXGOLD", "KXSILVER", "KXBRENT",
+                           "KXOIL"]),
+    ("Index",             ["NASDAQ100I", "INXI", "KXSPX", "KXNASDAQ", "KXNDX", "KXINXU"]),
+    # Politics
+    ("Politics",          ["KXPRES", "KXSENATE", "KXELEC", "KXTRUMP", "KXUNMENTION",
+                           "KXEXORDERS", "KXVANCE", "KXSECPRESS", "KXHORMUZNORM",
+                           "KXBERNIEMENTION", "KXPOLITICSMENTION"]),
+    # Weather — KXHIGH/KXLOW cover city-specific series (KXHIGHLAX, KXHIGHTSEA, etc.)
+    ("Weather",           ["KXTEMP", "KXHURR", "KXHIGH", "KXLOW", "KXTOPSERIES",
+                           "KXPRECIP"]),
+    # Entertainment
+    ("Entertainment",     ["KXSPOTIFY", "KXOSCARS", "KXGRAMMY", "KXFEATURE"]),
 ]
 
 def _categorize(series: str) -> str:

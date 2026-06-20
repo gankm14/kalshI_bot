@@ -9,35 +9,69 @@ from typing import Optional
 import pandas as pd
 import duckdb
 
-from .fees import round_trip_fees
+from .fees import is_settlement_reason, round_trip_fees
 from .result import BacktestResult
 from .signals import CompletedTrade, Exit, Position, Signal
 from .strategy import Strategy
 
 log = logging.getLogger("backtest.engine")
 
-# ── Category classifier (mirrors descriptives.py) ──────────────────────────────
+# ── Category classifier ────────────────────────────────────────────────────────
+# Rules are checked in order; first match wins.
+# KXMVENBASING (NBA) must appear before KXMVE (Esports).
 _CATEGORY_RULES: list[tuple[str, list[str]]] = [
-    ("Crypto – BTC",   ["KXBTC"]),
-    ("Crypto – ETH",   ["KXETH"]),
-    ("Crypto – SOL",   ["KXSOL"]),
-    ("Crypto – Other", ["KXXRP", "KXDOGE", "KXBNB", "KXAVAX", "KXLINK"]),
-    ("NBA",            ["KXNBA", "KXMVENBASING"]),
-    ("MLB",            ["KXMLB"]),
-    ("NHL",            ["KXNHL"]),
-    ("NFL",            ["KXNFL"]),
-    ("UFC/MMA",        ["KXUFC", "KXMMA"]),
-    ("Tennis",         ["KXATP", "KXWTA", "KXITF"]),
-    ("Esports",        ["KXMVE"]),
-    ("Cricket/IPL",    ["KXIPL"]),
-    ("Soccer",         ["KXMLS", "KXLALIGA", "KXEPL"]),
-    ("College Sports", ["KXNCAA", "KXCFB", "KXCBB", "KXMARMAD"]),
-    ("FX / Macro",     ["KXEURUSD", "KXUSDJPY", "KXGBP", "KXFED", "KXCPI", "KXWTI", "KXNATGAS"]),
-    ("Index",          ["NASDAQ100I", "INXI", "KXSPX"]),
-    ("PGA / Golf",     ["KXPGA"]),
-    ("Politics",       ["KXPRES", "KXSENATE", "KXELEC", "KXTRUMP"]),
-    ("Weather",        ["KXTEMP", "KXHURR"]),
-    ("Entertainment",  ["KXSPOTIFY", "KXOSCARS"]),
+    # Crypto
+    ("Crypto – BTC",      ["KXBTC"]),
+    ("Crypto – ETH",      ["KXETH"]),
+    ("Crypto – SOL",      ["KXSOL"]),
+    ("Crypto – Other",    ["KXXRP", "KXDOGE", "KXBNB", "KXAVAX", "KXLINK", "KXHYPE",
+                           "KXADA", "KXOP", "KXDOT"]),
+    # Basketball — KXMVENBASING before KXMVE (Esports)
+    ("NBA",               ["KXNBA", "KXMVENBASING"]),
+    ("WNBA",              ["KXWNBA"]),
+    ("Basketball – Intl", ["KXEUROLEAGUE", "KXCBA", "KXJBLEAGUE", "KXKBL", "KXACB"]),
+    # Baseball
+    ("MLB",               ["KXMLB"]),
+    ("Baseball – Intl",   ["KXNPB", "KXKBO"]),
+    # Other N. American team sports
+    ("NHL",               ["KXNHL"]),
+    ("NFL",               ["KXNFL"]),
+    ("College Sports",    ["KXNCAA", "KXCFB", "KXCBB", "KXMARMAD"]),
+    # Combat / Racing
+    ("UFC/MMA",           ["KXUFC", "KXMMA"]),
+    ("Boxing",            ["KXBOXING"]),
+    ("NASCAR",            ["KXNASCAR"]),
+    # Racket sports
+    ("Tennis",            ["KXATP", "KXWTA", "KXITF"]),
+    # Esports — KXMVE* after KXMVENBASING check above
+    ("Esports",           ["KXMVE", "KXCS2", "KXLOL", "KXCOD", "KXFIFA", "KXVALORANT"]),
+    # Cricket
+    ("Cricket",           ["KXIPL", "KXBBL", "KXT20", "KXPSL"]),
+    # Soccer — all leagues
+    ("Soccer",            ["KXMLS", "KXLALIGA", "KXEPL", "KXLIGAMX", "KXUCL", "KXUEL",
+                           "KXSERIEA", "KXBUNDESLIGA", "KXLIGUE1", "KXCONMEBOL",
+                           "KXJLEAGUE", "KXALEAGUE", "KXKLEAGUE", "KXINTLFRIENDLY",
+                           "KXLIGAPORTUGAL", "KXSUPERLIG", "KXARGPREMDIV", "KXBRASILEIR",
+                           "KXSAUDIPL", "KXEGYPL", "KXDIMAY", "KXCHNSL", "KXURYPDG",
+                           "KXECULPG", "KXAPFDDH", "KXUEFACL", "KXUEFAEL", "KXCONCA",
+                           "KXEFLCHAMPIO", "KXNWSL", "KXFACUP", "KXUSL", "KXPERLIGA1",
+                           "KXUFL"]),
+    # Golf
+    ("PGA / Golf",        ["KXPGA"]),
+    # Financial markets
+    ("FX / Macro",        ["KXEURUSD", "KXUSDJPY", "KXGBP", "KXFED", "KXCPI",
+                           "KXWTI", "KXNATGAS", "KXGOLD", "KXSILVER", "KXBRENT",
+                           "KXOIL"]),
+    ("Index",             ["NASDAQ100I", "INXI", "KXSPX", "KXNASDAQ", "KXNDX", "KXINXU"]),
+    # Politics
+    ("Politics",          ["KXPRES", "KXSENATE", "KXELEC", "KXTRUMP", "KXUNMENTION",
+                           "KXEXORDERS", "KXVANCE", "KXSECPRESS", "KXHORMUZNORM",
+                           "KXBERNIEMENTION", "KXPOLITICSMENTION"]),
+    # Weather — KXHIGH/KXLOW cover city-specific series (KXHIGHLAX, KXHIGHTSEA, etc.)
+    ("Weather",           ["KXTEMP", "KXHURR", "KXHIGH", "KXLOW", "KXTOPSERIES",
+                           "KXPRECIP"]),
+    # Entertainment
+    ("Entertainment",     ["KXSPOTIFY", "KXOSCARS", "KXGRAMMY", "KXFEATURE"]),
 ]
 
 def _categorize(series_ticker: str) -> str:
@@ -63,9 +97,12 @@ class Backtester:
         )
     """
 
-    def __init__(self, db_path: str):
+    def __init__(self, db_path: str, fee_round_up: bool = False):
         self.db_path = db_path
         self.con = duckdb.connect(db_path, read_only=True)
+        # fee_round_up=False → smooth per-contract fees (at-scale edge).
+        # fee_round_up=True  → real per-order ceil-to-cent (penalizes tiny orders).
+        self.fee_round_up = fee_round_up
 
     def run(
         self,
@@ -207,7 +244,11 @@ class Backtester:
         c  = position.contracts
 
         gross = (xp - ep) / 100.0 * c
-        fees  = round_trip_fees(ep, xp, c)
+        fees  = round_trip_fees(
+            ep, xp, c,
+            exit_is_settlement=is_settlement_reason(exit_ev.reason),
+            round_up=self.fee_round_up,
+        )
         net   = gross - fees
 
         hold_s = max(0, int((exit_ev.exit_time - position.entry_time).total_seconds()))

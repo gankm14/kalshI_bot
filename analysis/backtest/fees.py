@@ -1,44 +1,79 @@
 """
 Kalshi fee computation.
 
-⚠️  FLAGGED: Kalshi's exact fee formula is not confirmed from public docs.
-    This implements: fee = FEE_RATE × (price_cents / 100) × contracts
+Kalshi's published general trading-fee formula is:
 
-    The 7% rate is from Kalshi's published schedule as of 2025.
-    There is ambiguity about whether fee applies to each side's own price or
-    to min(price, 100-price) — the two differ significantly at extreme prices.
-    Current implementation uses each side's own price.
+    fee = roundup_to_cent( 0.07 × C × P × (1 − P) )
 
-    Fee is charged on entry. At settlement, a fee is charged only if the
-    position wins (receives 100¢), treating the settlement as an "exit fill".
-    A losing settlement (receives 0¢) has zero fee.
+where C = number of contracts in the order and P = price in dollars (0–1).
+The fee is charged **per trade** (when you buy or sell into the book). It is
+**NOT** charged at settlement — holding a contract to expiry incurs no exit fee.
 
-    ✅ Verify before live use: https://kalshi.com/fees
+Two consequences the previous model got wrong:
+  1. Fee is proportional to P·(1−P), which → 0 at the price extremes. The old
+     model used 0.07 × P, overstating fees ~7× at 95¢ and ~100× at 1¢/99¢.
+  2. Settlement is free. The old model charged a fee on the settlement leg.
+
+Both errors inflated costs precisely where the strategies operate (1¢ NO entries,
+90–99¢ convergence entries), making genuinely profitable ideas look like losers.
+
+Rounding:
+  Kalshi rounds each order's fee UP to the next cent. For a 1-contract order this
+  rounding dominates (min ~1¢/order). For larger orders it amortizes toward the
+  smooth per-contract value 0.07·P·(1−P). `round_up=True` models the real
+  per-order charge; `round_up=False` gives the at-scale per-contract edge, which
+  is the cleaner lens for deciding whether a strategy has fundamental edge.
+
+  ✅ Rate/structure still worth confirming against live statements:
+     https://kalshi.com/docs/getting-started/fees
 """
+from __future__ import annotations
 
-FEE_RATE = 0.07  # 7%
+import math
+
+FEE_RATE = 0.07  # 7% — general markets (some series use 0.035; not modeled here)
 
 
-def compute_fee(price_cents: int, contracts: float) -> float:
+def trade_fee(price_cents: float, contracts: float, round_up: bool = True) -> float:
     """
-    Returns total trading fee in dollars for one trade leg.
+    Fee in dollars for a single trade leg (buy or sell into the book).
 
     Args:
-        price_cents: Price paid or received per contract, in cents (0–100).
-        contracts:   Number of contracts.
-
-    Returns:
-        Fee in dollars (always ≥ 0).
+        price_cents: Fill price in cents (0–100).
+        contracts:   Number of contracts in the order.
+        round_up:    If True, round the order fee up to the next cent (real Kalshi
+                     behavior). If False, return the smooth per-contract value
+                     (use for at-scale edge estimation).
     """
-    if price_cents <= 0:
+    p = max(0.0, min(1.0, price_cents / 100.0))
+    raw = FEE_RATE * contracts * p * (1.0 - p)  # dollars
+    if raw <= 0:
         return 0.0
-    return FEE_RATE * (price_cents / 100.0) * contracts
+    if round_up:
+        return math.ceil(raw * 100.0) / 100.0
+    return raw
+
+
+def is_settlement_reason(reason: str) -> bool:
+    """True when the exit was a hold-to-expiry settlement (no exit fee)."""
+    r = (reason or "").lower()
+    return r.startswith("settle") or "settlement" in r
 
 
 def round_trip_fees(
-    entry_price_cents: int,
-    exit_price_cents: int,
+    entry_price_cents: float,
+    exit_price_cents: float,
     contracts: float,
+    exit_is_settlement: bool = False,
+    round_up: bool = True,
 ) -> float:
-    """Total fees for both legs of a trade."""
-    return compute_fee(entry_price_cents, contracts) + compute_fee(exit_price_cents, contracts)
+    """
+    Total fees for a round trip.
+
+    Always charges the entry trade. Charges the exit trade ONLY if the position
+    was closed by selling into the book (not held to settlement).
+    """
+    fee = trade_fee(entry_price_cents, contracts, round_up)
+    if not exit_is_settlement:
+        fee += trade_fee(exit_price_cents, contracts, round_up)
+    return fee
